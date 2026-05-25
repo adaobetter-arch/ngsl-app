@@ -92,6 +92,14 @@
     margin-bottom: 12px;
   }
   .search-box:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-light); }
+  .review-filter { display: flex; gap: 8px; margin-bottom: 12px; }
+  .review-filter .filter-btn {
+    flex: 1; border: 1px solid var(--border); background: white; border-radius: 8px;
+    padding: 8px; font-size: 13px; cursor: pointer; color: var(--text-secondary); transition: all 0.2s;
+  }
+  .review-filter .filter-btn.active {
+    background: var(--primary); color: white; border-color: var(--primary); font-weight: 600;
+  }
   .word-item {
     background: white;
     border-radius: 12px;
@@ -347,6 +355,11 @@
 
 <div id="panel-review" class="panel">
   <div id="statsBar"></div>
+  <div class="review-filter" id="reviewFilter">
+    <button class="filter-btn active" data-filter="all" onclick="setReviewFilter('all')">全部</button>
+    <button class="filter-btn" data-filter="learning" onclick="setReviewFilter('learning')">待学习</button>
+    <button class="filter-btn" data-filter="learned" onclick="setReviewFilter('learned')">已掌握</button>
+  </div>
   <div id="reviewWords"></div>
 </div>
 
@@ -6038,6 +6051,7 @@ let progress = loadProgress();
 let flashIndex = 0;
 let flashFlipped = false;
 let quizState = null;
+let reviewFilter = 'all';
 
 function updateProgress(wordId, key) {
   if (!progress[wordId]) progress[wordId] = {};
@@ -6052,10 +6066,15 @@ document.querySelectorAll('.tab-bar button').forEach(btn => {
     document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
     btn.classList.add('active');
     document.getElementById('panel-' + btn.dataset.tab).classList.add('active');
+    if (btn.dataset.tab === 'list') { renderList(document.getElementById('searchInput').value); renderCatNav(); }
     if (btn.dataset.tab === 'flash') renderFlash();
     if (btn.dataset.tab === 'quiz') renderQuiz();
     if (btn.dataset.tab === 'review') renderReview();
   });
+});
+
+document.getElementById('searchInput').addEventListener('input', function() {
+  renderList(this.value);
 });
 
 
@@ -6239,6 +6258,14 @@ function answerQuiz(idx) {
   setTimeout(() => { quizState.current++; renderQuiz(); }, 1000);
 }
 
+function setReviewFilter(filter) {
+  reviewFilter = filter;
+  document.querySelectorAll('.filter-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.filter === filter);
+  });
+  renderReview();
+}
+
 function renderReview() {
   const total = WORDS.length;
   const learned = WORDS.filter(w => progress[w.id]?.learned).length;
@@ -6250,13 +6277,21 @@ function renderReview() {
     '<div class="stat-item"><div class="num">'+starred+'</div><div class="label">收藏</div></div>' +
     '<div class="stat-item"><div class="num">'+notKnown+'</div><div class="label">待复习</div></div></div>';
   const list = document.getElementById('reviewWords');
-  const items = WORDS.filter(w => !progress[w.id]?.learned || progress[w.id]?.starred || progress[w.id]?.not_known);
+  let items;
+  if (reviewFilter === 'learned') {
+    items = WORDS.filter(w => progress[w.id]?.learned);
+  } else if (reviewFilter === 'learning') {
+    items = WORDS.filter(w => !progress[w.id]?.learned);
+  } else {
+    items = WORDS;
+  }
   if (items.length === 0) {
-    list.innerHTML = '<div class="empty-state">所有单词已掌握！</div>';
+    list.innerHTML = '<div class="empty-state">没有符合条件的单词</div>';
     return;
   }
   list.innerHTML = items.map(w => {
     const tags = [];
+    if (progress[w.id]?.learned) tags.push('已掌握');
     if (progress[w.id]?.starred) tags.push('⭐');
     if (progress[w.id]?.not_known) tags.push('待复习');
     if (!progress[w.id]?.learned && !progress[w.id]?.not_known) tags.push('新');
